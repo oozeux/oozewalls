@@ -1029,7 +1029,7 @@ mod tests {
             [p[0], p[1], p[2]]
         };
 
-        let rising = render("slime", 0.25, w, h, &old, &new);
+        let rising = render("slime", 0.4, w, h, &old, &new);
         assert_eq!(rgb(&rising, w / 2, 0), rgb(&old, w / 2, 0), "arriba sigue el fondo viejo");
         assert_eq!(rgb(&rising, w / 2, h - 1), full, "la masa nace abajo");
         assert!((0..w * h).all(|i| rising[i * 4 + 3] == 255));
@@ -1041,7 +1041,7 @@ mod tests {
             }
         }
 
-        let receding = render("slime", 0.75, w, h, &old, &new);
+        let receding = render("slime", 0.6, w, h, &old, &new);
         assert_eq!(rgb(&receding, w / 2, 0), rgb(&new, w / 2, 0), "arriba aparece el fondo nuevo");
         assert_eq!(rgb(&receding, w / 2, h - 1), full, "la masa baja pegada al borde inferior");
     }

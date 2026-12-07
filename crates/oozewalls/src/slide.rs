@@ -548,6 +548,8 @@ mod tests {
         }
     }
 
+    static FIXTURE_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
     fn gradient(w: u32, h: u32, horizontal: bool) -> String {
         let mut img = image::RgbImage::new(w, h);
         for y in 0..h {
@@ -561,8 +563,9 @@ mod tests {
             }
         }
         let path = std::env::temp_dir().join(format!(
-            "oozewalls_slide_{}_{}_{}_{}.png",
+            "oozewalls_slide_{}_{}_{}_{}_{}.png",
             std::process::id(),
+            FIXTURE_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
             w,
             h,
             horizontal
