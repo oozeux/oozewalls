@@ -1,23 +1,29 @@
-# SECCION: FLAKE DEL SISTEMA
-# IPC: inputs.oozewalls specialArgs nixosConfigurations
+# SECCION: FLAKE OOZEWALLS
+# IPC: packages devShells overlays homeManagerModules
 {
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  description = "OozeWalls: gestor de wallpapers static y live";
 
-    oozewalls = {
-      url = "github:oozeux/oozewalls";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-  };
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-  outputs = { self, nixpkgs, ... }@inputs: {
-    nixosConfigurations.TU_HOST = nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs = { inherit inputs; };
-      modules = [
-        ./configuration.nix
-        ./oozewalls.nix
-      ];
+  outputs = { self, nixpkgs }:
+    let
+      systems = [ "x86_64-linux" "aarch64-linux" ];
+      forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+    in
+    {
+      packages = forAll (pkgs:
+        let p = pkgs.callPackage ./package.nix { };
+        in {
+          inherit (p) oozewalls oozewalls-live;
+          default = p.oozewalls;
+        });
+
+      devShells = forAll (pkgs: { default = import ./shell.nix { inherit pkgs; }; });
+
+      overlays.default = final: _prev: {
+        inherit (final.callPackage ./package.nix { }) oozewalls oozewalls-live;
+      };
+
+      homeManagerModules.default = ./hm-module.nix;
     };
-  };
 }
