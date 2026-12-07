@@ -1,0 +1,23 @@
+[package]
+name = "oozewalls-live"
+version = "0.1.0"
+edition = "2021"
+description = "Live wallpaper motor via mpv + wayland-egl"
+license = "GPL-3.0-or-later"
+
+[lib]
+name = "oozewalls_live"
+path = "src/lib.rs"
+
+[[bin]]
+name = "oozewalls-live"
+path = "src/main.rs"
+
+[dependencies]
+oozewalls = { path = "../oozewalls" }
+libc = "0.2"
+wayland-client = "0.31"
+wayland-protocols-wlr = { version = "0.3", default-features = false, features = ["client"] }
+rsmpv-sys = "0.1"
+wayland-egl = "0.32"
+khronos-egl = { version = "6", features = ["dynamic"] }
