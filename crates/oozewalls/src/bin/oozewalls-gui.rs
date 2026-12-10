@@ -436,8 +436,8 @@ fn draw_badge(ui: &egui::Ui, min: egui::Pos2, text: &str, bg: Color32, fg: Color
     w
 }
 
-fn rail_btn(ui: &mut egui::Ui, icon: &str, tip: &str, active: bool) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::click());
+fn rail_btn(ui: &mut egui::Ui, icon: &str, label: &str, tip: &str, badge: usize, active: bool) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(vec2(52.0, 52.0), Sense::click());
     let hot = resp.hovered();
     let bg = if active {
         pal().accent_soft
@@ -447,136 +447,71 @@ fn rail_btn(ui: &mut egui::Ui, icon: &str, tip: &str, active: bool) -> bool {
         Color32::TRANSPARENT
     };
     ui.painter().rect_filled(rect, Rounding::same(14.0), bg);
-    if active {
-        let pip = Rect::from_min_size(
-            pos2(rect.left() - 9.0, rect.center().y - 9.0),
-            vec2(3.0, 18.0),
-        );
-        ui.painter()
-            .rect_filled(pip, Rounding::same(2.0), pal().accent);
-    }
-    paint_icon(
-        ui.painter(),
-        icon,
-        rect.center(),
-        18.0,
-        if active {
-            pal().accent
-        } else if hot {
-            pal().text
-        } else {
-            pal().dim
-        },
-    );
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tip)
-        .clicked()
-}
-
-fn side_label(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(2.0);
-    ui.horizontal(|ui| {
-        ui.add_space(10.0);
-        ui.label(RichText::new(text.to_uppercase()).sz(10.5).color(pal().dim));
-    });
-}
-
-fn nav_bg(ui: &egui::Ui, rect: Rect, active: bool, hot: bool) {
-    let bg = if active {
-        pal().accent_soft
-    } else if hot {
-        pal().card_hover
-    } else {
-        Color32::TRANSPARENT
-    };
-    ui.painter().rect_filled(rect, Rounding::same(12.0), bg);
-    if active {
-        let pip = Rect::from_min_size(
-            pos2(rect.left() - 12.0, rect.center().y - 9.0),
-            vec2(3.0, 18.0),
-        );
-        ui.painter()
-            .rect_filled(pip, Rounding::same(2.0), pal().accent);
-    }
-}
-
-fn nav_count(ui: &egui::Ui, rect: Rect, count: Option<usize>) {
-    if let Some(n) = count {
-        ui.painter().text(
-            pos2(rect.right() - 12.0, rect.center().y),
-            Align2::RIGHT_CENTER,
-            n.to_string(),
-            pf(12.0),
-            pal().dim,
-        );
-    }
-}
-
-fn nav_row(ui: &mut egui::Ui, icon: &str, label: &str, count: Option<usize>, active: bool) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
-    let hot = resp.hovered();
-    nav_bg(ui, rect, active, hot);
-    let col = if active {
-        pal().accent
-    } else if hot {
-        pal().text
-    } else {
-        pal().dim
-    };
-    paint_icon(
-        ui.painter(),
-        icon,
-        pos2(rect.left() + 22.0, rect.center().y),
-        18.0,
+    let col = if active || hot { pal().text } else { pal().dim };
+    paint_icon(ui.painter(), icon, pos2(rect.center().x, rect.top() + 19.0), 18.0, col);
+    ui.painter().text(
+        pos2(rect.center().x, rect.bottom() - 11.0),
+        Align2::CENTER_CENTER,
+        label,
+        pf(10.0),
         col,
     );
-    ui.painter().text(
-        pos2(rect.left() + 44.0, rect.center().y),
-        Align2::LEFT_CENTER,
-        label,
-        pf(14.0),
-        if active { pal().text } else { col },
-    );
-    nav_count(ui, rect, count);
+    if badge > 0 {
+        let c = pos2(rect.right() - 11.0, rect.top() + 11.0);
+        ui.painter().circle_filled(c, 8.0, pal().accent);
+        ui.painter()
+            .text(c, Align2::CENTER_CENTER, badge.min(99).to_string(), pf(9.5), pal().bg);
+    }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tip)
         .clicked()
 }
 
 fn folder_row(
     ui: &mut egui::Ui,
     label: &str,
-    count: usize,
+    detail: &str,
     cover: Option<&egui::TextureHandle>,
     active: bool,
 ) -> bool {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
     let hot = resp.hovered();
-    nav_bg(ui, rect, active, hot);
+    if active || hot {
+        let bg = if active { pal().accent_soft } else { pal().card_hover };
+        ui.painter().rect_filled(rect, Rounding::same(12.0), bg);
+    }
     let thumb = Rect::from_min_size(
-        pos2(rect.left() + 8.0, rect.center().y - 14.0),
-        vec2(28.0, 28.0),
+        pos2(rect.left() + 8.0, rect.center().y - 20.0),
+        vec2(40.0, 40.0),
     );
     match cover {
         Some(t) => {
             egui::Image::new(t)
                 .uv(cover_uv(t.size_vec2(), thumb))
-                .rounding(Rounding::same(8.0))
+                .rounding(Rounding::same(9.0))
                 .paint_at(ui, thumb);
         }
         None => {
             ui.painter()
-                .rect_filled(thumb, Rounding::same(8.0), pal().card);
+                .rect_filled(thumb, Rounding::same(9.0), pal().card);
         }
     }
     ui.painter().text(
-        pos2(rect.left() + 44.0, rect.center().y),
+        pos2(thumb.right() + 10.0, rect.center().y - 8.0),
         Align2::LEFT_CENTER,
-        trim_chars(label, 15),
+        trim_chars(label, 11),
         pf(14.0),
-        if active || hot { pal().text } else { pal().dim },
+        pal().text,
     );
-    nav_count(ui, rect, Some(count));
+    ui.painter().text(
+        pos2(thumb.right() + 10.0, rect.center().y + 10.0),
+        Align2::LEFT_CENTER,
+        detail,
+        pf(11.0),
+        pal().dim,
+    );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
         .clicked()
 }
 
@@ -2507,7 +2442,6 @@ impl Gui {
         let fav_only = self.fav_only;
         let nav = self.nav.clone();
         let fav_count = self.cfg.favorites.len();
-        let folder_count = self.cfg.dirs.len();
         let rows: Vec<(String, String, usize, Option<egui::TextureHandle>)> = self
             .cfg
             .dirs
@@ -2528,60 +2462,118 @@ impl Gui {
                 Some((name, d.clone(), total, self.covers.get(d).cloned()))
             })
             .collect();
-        egui::SidePanel::left("side")
-            .exact_width(if wide { 232.0 } else { 72.0 })
+        egui::SidePanel::left("rail")
+            .exact_width(62.0)
             .resizable(false)
             .frame(
                 egui::Frame::none()
-                    .fill(pal().panel)
-                    .inner_margin(egui::Margin::symmetric(if wide { 12.0 } else { 14.0 }, 16.0)),
+                    .fill(pal().bg)
+                    .inner_margin(egui::Margin::symmetric(5.0, 16.0)),
             )
             .show(ctx, |ui| {
-                if wide {
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 10.0;
-                        ui.add_space(6.0);
-                        let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-                        logo_mark(ui.painter(), r);
-                        ui.vertical(|ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            ui.label(RichText::new("OozeWalls").sz(15.0).strong().color(pal().text));
-                            ui.label(
-                                RichText::new(tr!(en, "Fondos y live walls", "Wallpapers and live walls"))
-                                    .sz(11.0)
-                                    .color(pal().dim),
-                            );
-                        });
-                    });
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    let (r, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+                    logo_mark(ui.painter(), r);
                     ui.add_space(14.0);
-                    side_label(ui, tr!(en, "Biblioteca", "Library"));
-                    if nav_row(
+                    if rail_btn(
                         ui,
                         "library",
+                        tr!(en, "Inicio", "Home"),
                         tr!(en, "Colecciones", "Collections"),
-                        Some(folder_count),
-                        tab == 0 && !fav_only && nav.is_none(),
+                        0,
+                        tab == 0 && !fav_only && (!wide || nav.is_none()),
                     ) {
                         go_home = true;
                     }
-                    if nav_row(
-                        ui,
-                        "heart",
-                        tr!(en, "Favoritos", "Favorites"),
-                        Some(fav_count),
-                        tab == 0 && fav_only,
-                    ) {
+                    let favs = tr!(en, "Favoritos", "Favorites");
+                    if rail_btn(ui, "heart", favs, favs, fav_count, tab == 0 && fav_only) {
                         go_favs = true;
                     }
-                    if nav_row(ui, "activity", tr!(en, "Estado", "Status"), None, tab == 2) {
+                    let status = tr!(en, "Estado", "Status");
+                    if rail_btn(ui, "activity", status, status, 0, tab == 2) {
                         go_status = true;
                     }
-                    ui.add_space(10.0);
-                    side_label(ui, tr!(en, "Accesos rápidos", "Quick access"));
+                });
+                ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    let (short, tip) = if wide {
+                        (tr!(en, "Contraer", "Collapse"), tr!(en, "Contraer panel", "Collapse panel"))
+                    } else {
+                        (tr!(en, "Expandir", "Expand"), tr!(en, "Expandir panel", "Expand panel"))
+                    };
+                    if rail_btn(ui, "sidebar", short, tip, 0, false) {
+                        toggle = true;
+                    }
+                    let settings = tr!(en, "Ajustes", "Settings");
+                    if rail_btn(ui, "settings", settings, settings, 0, tab == 1) {
+                        go_settings = true;
+                    }
+                    if !wide {
+                        if rail_btn(
+                            ui,
+                            "file",
+                            tr!(en, "Archivo", "File"),
+                            tr!(en, "Aplicar archivo…", "Apply file…"),
+                            0,
+                            false,
+                        ) {
+                            pick_file = true;
+                        }
+                        if rail_btn(
+                            ui,
+                            "plus",
+                            tr!(en, "Nueva", "New"),
+                            tr!(en, "Nueva colección", "New collection"),
+                            0,
+                            false,
+                        ) {
+                            add = true;
+                        }
+                    }
+                });
+            });
+        if wide {
+            egui::SidePanel::left("side")
+                .exact_width(170.0)
+                .resizable(false)
+                .frame(
+                    egui::Frame::none()
+                        .fill(pal().panel)
+                        .inner_margin(egui::Margin::symmetric(10.0, 16.0)),
+                )
+                .show(ctx, |ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(RichText::new("OozeWalls").sz(15.0).strong().color(pal().text));
+                    ui.label(
+                        RichText::new(tr!(en, "Fondos y live walls", "Wallpapers and live walls"))
+                            .sz(11.0)
+                            .color(pal().dim),
+                    );
+                    ui.add_space(18.0);
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(tr!(en, "Tus colecciones", "Your collections"))
+                                .sz(12.0)
+                                .color(pal().dim),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let (r, resp) = ui.allocate_exact_size(vec2(30.0, 30.0), Sense::click());
+                            let bg = if resp.hovered() { pal().card_hover } else { pal().card };
+                            ui.painter().rect_filled(r, Rounding::same(9.0), bg);
+                            paint_icon(ui.painter(), "plus", r.center(), 14.0, pal().text);
+                            if resp
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .on_hover_text(tr!(en, "Nueva colección", "New collection"))
+                                .clicked()
+                            {
+                                add = true;
+                            }
+                        });
+                    });
                     egui::ScrollArea::vertical()
                         .auto_shrink([false, true])
-                        .max_height((ui.available_height() - 190.0).max(60.0))
+                        .max_height((ui.available_height() - 120.0).max(60.0))
                         .show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 4.0;
                             for (name, path, total, tex) in &rows {
@@ -2590,97 +2582,44 @@ impl Gui {
                                     && nav
                                         .as_deref()
                                         .map_or(false, |n| scan::is_inside(n, path.as_str()));
-                                if folder_row(ui, name, *total, tex.as_ref(), on) {
+                                let detail = format!("{total} {}", tr!(en, "fondos", "wallpapers"));
+                                if folder_row(ui, name, &detail, tex.as_ref(), on) {
                                     open_dir = Some(path.clone());
                                 }
                             }
-                            if nav_row(
-                                ui,
-                                "plus",
-                                tr!(en, "Nueva colección", "New collection"),
-                                None,
-                                false,
-                            ) {
-                                add = true;
-                            }
                         });
                     ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        if nav_row(
-                            ui,
-                            "sidebar",
-                            tr!(en, "Contraer panel", "Collapse panel"),
-                            None,
-                            false,
-                        ) {
-                            toggle = true;
+                        ui.spacing_mut().item_spacing.y = 8.0;
+                        let (r, resp) =
+                            ui.allocate_exact_size(vec2(ui.available_width(), 72.0), Sense::click());
+                        let hot = resp.hovered();
+                        if hot {
+                            ui.painter().rect_filled(r, Rounding::same(14.0), pal().card_hover);
                         }
-                        if nav_row(ui, "settings", tr!(en, "Ajustes", "Settings"), None, tab == 1) {
-                            go_settings = true;
-                        }
-                        if nav_row(
-                            ui,
-                            "file",
+                        let edge = if hot { pal().border_hi } else { pal().border };
+                        ui.painter()
+                            .rect_stroke(r, Rounding::same(14.0), Stroke::new(1.0, edge));
+                        paint_icon(ui.painter(), "file", pos2(r.center().x, r.top() + 26.0), 18.0, pal().text);
+                        ui.painter().text(
+                            pos2(r.center().x, r.bottom() - 20.0),
+                            Align2::CENTER_CENTER,
                             tr!(en, "Aplicar archivo…", "Apply file…"),
-                            None,
-                            false,
-                        ) {
+                            pf(13.0),
+                            pal().text,
+                        );
+                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             pick_file = true;
                         }
+                        let sum: usize = rows.iter().map(|r| r.2).sum();
+                        let summary = if en {
+                            format!("{sum} wallpapers in {} folders", rows.len())
+                        } else {
+                            format!("{sum} fondos en {} carpetas", rows.len())
+                        };
+                        ui.label(RichText::new(summary).sz(11.0).color(pal().dim));
                     });
-                } else {
-                    ui.vertical_centered(|ui| {
-                        ui.spacing_mut().item_spacing.y = 8.0;
-                        let (r, _) = ui.allocate_exact_size(vec2(38.0, 38.0), Sense::hover());
-                        logo_mark(ui.painter(), r);
-                        ui.add_space(18.0);
-                        if rail_btn(
-                            ui,
-                            "library",
-                            tr!(en, "Colecciones", "Collections"),
-                            tab == 0 && !fav_only,
-                        ) {
-                            go_home = true;
-                        }
-                        if rail_btn(
-                            ui,
-                            "heart",
-                            tr!(en, "Favoritos", "Favorites"),
-                            tab == 0 && fav_only,
-                        ) {
-                            go_favs = true;
-                        }
-                        if rail_btn(ui, "activity", tr!(en, "Estado", "Status"), tab == 2) {
-                            go_status = true;
-                        }
-                    });
-                    ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
-                        ui.spacing_mut().item_spacing.y = 8.0;
-                        if rail_btn(ui, "sidebar", tr!(en, "Expandir panel", "Expand panel"), false) {
-                            toggle = true;
-                        }
-                        if rail_btn(ui, "settings", tr!(en, "Ajustes", "Settings"), tab == 1) {
-                            go_settings = true;
-                        }
-                        if rail_btn(
-                            ui,
-                            "file",
-                            tr!(en, "Aplicar archivo…", "Apply file…"),
-                            false,
-                        ) {
-                            pick_file = true;
-                        }
-                        if rail_btn(
-                            ui,
-                            "folder-plus",
-                            tr!(en, "Agregar carpeta", "Add folder"),
-                            false,
-                        ) {
-                            add = true;
-                        }
-                    });
-                }
-            });
+                });
+        }
         if go_home && (self.tab != 0 || self.fav_only || self.nav.is_some()) {
             self.open(ctx, None);
         }

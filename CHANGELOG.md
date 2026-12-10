@@ -2,6 +2,10 @@
 
 ## 0.1.0 - 2026-12-07
 
+### Cambiado: riel y estantería
+
+- El panel lateral se divide en un riel de navegación fijo y una estantería de colecciones plegable.
+
 ### Añadido: flake y compilación fuera del repositorio
 
 - `flake.nix` con `packages`, `devShells`, `overlays.default` y `homeManagerModules.default`; `package.nix` ignora `target/` al copiar las fuentes.

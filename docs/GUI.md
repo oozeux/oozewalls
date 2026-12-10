@@ -6,8 +6,8 @@
 
 | Zona | Contenido |
 |---|---|
-| Panel lateral (232 px) | Logo y nombre; Biblioteca (Colecciones, Favoritos, Estado) con contadores; Accesos rápidos con portada y total de cada colección y «Nueva colección»; abajo Aplicar archivo, Ajustes y Contraer panel. |
-| Riel (72 px) | Versión contraída del panel lateral: solo iconos con tooltip y botón para expandir. El estado se guarda en `sidebar_wide` de `config.json` (por defecto ancho). |
+| Riel (62 px) | Siempre visible: logo, Inicio, Favoritos (con contador), Estado, Ajustes y Contraer. Contraído añade Aplicar archivo y Nueva colección. |
+| Estantería (170 px) | Colecciones con portada y total, botón «+», resumen y Aplicar archivo. Su visibilidad se guarda en `sidebar_wide` de `config.json`. |
 | Colecciones | Cada carpeta de la biblioteca es una tarjeta con portada, nombre y total de fondos. La última tarjeta, «Nueva colección», agrega una carpeta. Clic derecho: quitar de la biblioteca. |
 | Galería | Cabecera con imagen de la propia colección, migas de pan y título. Debajo: categorías, filtros, buscador y rejilla de fondos. |
 | Barra inferior | Fondo actual y controles de reproducción, volumen y RAM. |
