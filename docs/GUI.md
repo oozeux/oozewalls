@@ -55,4 +55,18 @@ Reemplaza a `sidebar`. Se llama en `update` después de `now_bar` y antes de `de
 
 ## Apariencia
 
-Paleta nueva `Neón` (valor por defecto en instalaciones nuevas). Las configuraciones existentes conservan su paleta; se cambia en Ajustes.
+`MaterialOoze` es el valor por defecto en instalaciones nuevas. Las configuraciones existentes conservan su paleta; se cambia en Ajustes.
+
+### MaterialOoze
+
+Tema seleccionable en Ajustes (`ui_palette: "materialooze"`), basado en el estilo homónimo de OozeShell. A diferencia de las demás paletas cambia también las formas y la tipografía.
+
+| Aspecto | Comportamiento |
+|---|---|
+| Color | `mo_palette` deriva todos los tonos de un solo acento sobre una base fija. No usa bordes. |
+| Acento | `colors.primary.dark` de `colors.json` (`colors_file`, por defecto `~/.cache/oozeshell/colors.json`). Sin archivo válido se usa lavanda. |
+| Recarga | `sync_accent` revisa la fecha del archivo en cada repintado; con la ventana activa hay uno como mínimo cada `POLL`. |
+| Formas | `shape`, `joined` y `drop_corner` eligen los radios; `split_track` dibuja el deslizador de volumen. |
+| Fuente | Outfit incrustada desde `crates/oozewalls/assets` (licencia `OFL-Outfit.txt`). |
+
+Al modificar la interfaz, las diferencias de este tema van detrás de `mo()` para no alterar las paletas clásicas. `set_mo_accent` conserva en memoria cada paleta generada (una pequeña por cambio de acento), porque `pal()` entrega referencias `'static`.

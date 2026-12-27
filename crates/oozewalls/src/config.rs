@@ -125,7 +125,7 @@ fn def_language() -> String {
 }
 
 fn def_ui_palette() -> String {
-    String::from("neon")
+    String::from("materialooze")
 }
 
 fn def_ui_font() -> String {

@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{
-    atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering},
+    atomic::{AtomicBool, AtomicPtr, AtomicI32, AtomicU32, AtomicU64, AtomicUsize, Ordering},
     mpsc::{channel, Receiver, Sender},
     Arc,
 };
@@ -44,7 +44,42 @@ const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-static PALETTES: [Palette; 7] = [
+const MO_ID: &str = "materialooze";
+
+const fn blend(a: u8, b: u8, percent: u32) -> u8 {
+    ((a as u32 * (100 - percent) + b as u32 * percent) / 100) as u8
+}
+
+const fn tone(a: Color32, b: Color32, percent: u32) -> Color32 {
+    rgb(
+        blend(a.r(), b.r(), percent),
+        blend(a.g(), b.g(), percent),
+        blend(a.b(), b.b(), percent),
+    )
+}
+
+const fn mo_palette(accent: Color32) -> Palette {
+    let base = rgb(23, 25, 36);
+    Palette {
+        id: MO_ID,
+        name_es: "MaterialOoze",
+        name_en: "MaterialOoze",
+        accent,
+        accent_hover: tone(accent, rgb(255, 255, 255), 30),
+        accent_soft: tone(base, accent, 28),
+        pink: rgb(242, 167, 208),
+        bg: base,
+        panel: tone(base, accent, 10),
+        card: tone(base, accent, 8),
+        card_hover: tone(base, accent, 16),
+        border: Color32::TRANSPARENT,
+        border_hi: tone(base, accent, 28),
+        text: rgb(236, 234, 244),
+        dim: rgb(166, 163, 184),
+    }
+}
+
+static PALETTES: [Palette; 8] = [
     Palette {
         id: "neon",
         name_es: "Neón",
@@ -164,6 +199,7 @@ static PALETTES: [Palette; 7] = [
         text: rgb(240, 240, 243),
         dim: rgb(145, 145, 155),
     },
+    mo_palette(rgb(196, 167, 255)),
 ];
 
 const FONT_LEVELS: [(&str, &str, &str, u32); 4] = [
@@ -176,8 +212,100 @@ const FONT_LEVELS: [(&str, &str, &str, u32); 4] = [
 static PAL_IDX: AtomicUsize = AtomicUsize::new(0);
 static FONT_PCT: AtomicU32 = AtomicU32::new(100);
 
+static MO_DYNAMIC: AtomicPtr<Palette> = AtomicPtr::new(std::ptr::null_mut());
+
+fn mo() -> bool {
+    PALETTES
+        .get(PAL_IDX.load(Ordering::Relaxed))
+        .map_or(false, |p| p.id == MO_ID)
+}
+
 fn pal() -> &'static Palette {
-    &PALETTES[PAL_IDX.load(Ordering::Relaxed).min(PALETTES.len() - 1)]
+    let fixed = &PALETTES[PAL_IDX.load(Ordering::Relaxed).min(PALETTES.len() - 1)];
+    if fixed.id != MO_ID {
+        return fixed;
+    }
+    unsafe { MO_DYNAMIC.load(Ordering::Acquire).as_ref() }.unwrap_or(fixed)
+}
+
+fn set_mo_accent(accent: Color32) -> bool {
+    let current = unsafe { MO_DYNAMIC.load(Ordering::Acquire).as_ref() };
+    if current.map_or(false, |p| p.accent == accent) {
+        return false;
+    }
+    MO_DYNAMIC.store(Box::leak(Box::new(mo_palette(accent))), Ordering::Release);
+    true
+}
+
+fn matugen_accent(path: &std::path::Path) -> Option<Color32> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let primary = &json["colors"]["primary"];
+    let hex = [
+        &primary["dark"]["color"],
+        &primary["dark"],
+        &json["colors"]["dark"]["primary"],
+    ]
+    .into_iter()
+    .find_map(|v| v.as_str())?;
+    let digits = hex.strip_prefix('#')?;
+    if digits.len() != 6 {
+        return None;
+    }
+    let n = u32::from_str_radix(digits, 16).ok()?;
+    Some(rgb((n >> 16) as u8, (n >> 8) as u8, n as u8))
+}
+
+fn shape(classic: f32, material: f32) -> Rounding {
+    Rounding::same(if mo() { material } else { classic })
+}
+
+fn joined(full: f32, inner: f32, first: bool, last: bool) -> Rounding {
+    let left = if first { full } else { inner };
+    let right = if last { full } else { inner };
+    Rounding {
+        nw: left,
+        sw: left,
+        ne: right,
+        se: right,
+    }
+}
+
+fn drop_corner(full: f32, tip: f32) -> Rounding {
+    Rounding {
+        nw: full,
+        ne: full,
+        sw: full,
+        se: tip,
+    }
+}
+
+fn on_accent() -> Color32 {
+    Color32::from_rgb(12, 12, 18)
+}
+
+fn split_track(p: &egui::Painter, track: Rect, t: f32, fill: Color32) {
+    let x = track.left() + track.width() * t.clamp(0.0, 1.0);
+    let cy = track.center().y;
+    if x - 5.0 > track.left() {
+        p.rect_filled(
+            Rect::from_min_max(pos2(track.left(), cy - 6.0), pos2(x - 5.0, cy + 6.0)),
+            joined(6.0, 2.0, true, false),
+            fill,
+        );
+    }
+    if x + 5.0 < track.right() {
+        p.rect_filled(
+            Rect::from_min_max(pos2(x + 5.0, cy - 6.0), pos2(track.right(), cy + 6.0)),
+            joined(6.0, 2.0, false, true),
+            pal().border_hi,
+        );
+    }
+    p.rect_filled(
+        Rect::from_center_size(pos2(x, cy), vec2(4.0, 26.0)),
+        Rounding::same(2.0),
+        fill,
+    );
 }
 
 fn fs(size: f32) -> f32 {
@@ -439,13 +567,16 @@ fn draw_badge(ui: &egui::Ui, min: egui::Pos2, text: &str, bg: Color32, fg: Color
 fn nav_icon_btn(ui: &mut egui::Ui, rect: Rect, id: &str, icon: &str, tip: &str, active: bool) -> bool {
     let resp = ui.interact(rect, ui.id().with(id), Sense::click());
     let hot = resp.hovered();
-    let round = Rounding::same(12.0);
+    let round = shape(12.0, 14.0);
     if active {
-        ui.painter().rect_filled(rect, round, pal().accent_soft);
-    } else if hot {
+        let fill = if mo() { pal().accent } else { pal().accent_soft };
+        ui.painter().rect_filled(rect, round, fill);
+    } else if hot || mo() {
         ui.painter().rect_filled(rect, round, pal().card_hover);
     }
-    let col = if active {
+    let col = if active && mo() {
+        on_accent()
+    } else if active {
         pal().accent_hover
     } else if hot {
         pal().text
@@ -469,23 +600,25 @@ fn shelf_chip(
     let tw = text_w(ui, &name, 12.5).max(text_w(ui, detail, 10.5));
     let (rect, resp) = ui.allocate_exact_size(vec2(88.0 + tw, 44.0), Sense::click());
     let hot = resp.hovered();
-    let round = Rounding::same(12.0);
+    let round = shape(12.0, if active { 22.0 } else { 14.0 });
     if active {
-        ui.painter().rect(
-            rect,
-            round,
-            pal().accent_soft,
-            Stroke::new(1.0_f32, pal().accent.gamma_multiply(0.6)),
-        );
+        let edge = if mo() {
+            Stroke::NONE
+        } else {
+            Stroke::new(1.0_f32, pal().accent.gamma_multiply(0.6))
+        };
+        ui.painter().rect(rect, round, pal().accent_soft, edge);
     } else if hot {
         ui.painter().rect_filled(rect, round, pal().card_hover);
+    } else if mo() {
+        ui.painter().rect_filled(rect, round, pal().card);
     }
     let thumb = Rect::from_min_size(rect.left_top() + vec2(4.0, 4.0), vec2(64.0, 36.0));
     match cover {
         Some(t) => {
             egui::Image::new(t)
                 .uv(cover_uv(t.size_vec2(), thumb))
-                .rounding(Rounding::same(9.0))
+                .rounding(shape(9.0, 12.0))
                 .paint_at(ui, thumb);
         }
         None => {
@@ -522,8 +655,14 @@ fn shelf_add(ui: &mut egui::Ui, label: Option<&str>, tip: &str) -> bool {
     let w = label.map_or(44.0, |t| 50.0 + text_w(ui, t, 12.5));
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 44.0), Sense::click());
     let hot = resp.hovered();
-    let round = Rounding::same(12.0);
-    let fill = if hot { pal().card_hover } else { Color32::TRANSPARENT };
+    let round = shape(12.0, 22.0);
+    let fill = if hot {
+        pal().card_hover
+    } else if mo() {
+        pal().card
+    } else {
+        Color32::TRANSPARENT
+    };
     let edge = if hot { pal().border_hi } else { pal().border };
     ui.painter().rect(rect, round, fill, Stroke::new(1.0_f32, edge));
     let col = if hot { pal().text } else { pal().dim };
@@ -554,7 +693,7 @@ fn cover_uv(tex: egui::Vec2, target: Rect) -> Rect {
     }
 }
 
-fn scrim(p: &egui::Painter, rect: Rect, radius: f32, height: f32, layer_alpha: u8) {
+fn scrim(p: &egui::Painter, rect: Rect, round: Rounding, height: f32, layer_alpha: u8) {
     let steps = 16usize;
     let top = (rect.bottom() - height).max(rect.top());
     for i in 0..steps {
@@ -564,8 +703,8 @@ fn scrim(p: &egui::Painter, rect: Rect, radius: f32, height: f32, layer_alpha: u
             Rounding {
                 nw: 0.0,
                 ne: 0.0,
-                sw: radius,
-                se: radius,
+                sw: round.sw,
+                se: round.se,
             },
             Color32::from_black_alpha(layer_alpha),
         );
@@ -580,6 +719,11 @@ fn styled_slider(ui: &mut egui::Ui, width: f32, slider: egui::Slider<'_>) -> egu
         v.widgets.hovered.bg_fill = pal().accent_hover;
         v.widgets.active.bg_fill = pal().accent;
         v.selection.bg_fill = pal().accent;
+        if mo() {
+            ui.spacing_mut().slider_rail_height = 12.0;
+            let slider = slider.handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.3 });
+            return ui.add(slider.trailing_fill(true));
+        }
         ui.add(slider.trailing_fill(true))
     })
     .inner
@@ -698,14 +842,30 @@ fn gallery_tools(
     changed
 }
 
-fn filter_chip(ui: &mut egui::Ui, text: &str, active: bool, dot: Option<Color32>) -> bool {
+fn filter_chip(
+    ui: &mut egui::Ui,
+    text: &str,
+    active: bool,
+    dot: Option<Color32>,
+    ends: (bool, bool),
+) -> bool {
     let w = text_w(ui, text, 12.0) + if dot.is_some() { 30.0 } else { 22.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, 28.0), Sense::click());
+    let h = if mo() { 34.0 } else { 28.0 };
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
     let hot = resp.hovered();
+    let round = if !mo() {
+        Rounding::same(14.0)
+    } else if active {
+        Rounding::same(17.0)
+    } else {
+        joined(17.0, 8.0, ends.0, ends.1)
+    };
     ui.painter().rect(
         rect,
-        Rounding::same(14.0),
-        if active {
+        round,
+        if active && mo() {
+            pal().accent
+        } else if active {
             pal().accent_soft
         } else if hot {
             pal().card_hover
@@ -725,7 +885,12 @@ fn filter_chip(ui: &mut egui::Ui, text: &str, active: bool, dot: Option<Color32>
         Align2::LEFT_CENTER,
         text,
         pf(12.0),
-        if active { pal().accent } else { pal().dim },
+        match (active, mo()) {
+            (true, true) => on_accent(),
+            (true, false) => pal().accent,
+            (false, true) => pal().text,
+            (false, false) => pal().dim,
+        },
     );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
@@ -747,8 +912,14 @@ fn search_field(ui: &mut egui::Ui, value: &mut String, width: f32, en: bool) {
     let focused = edit.has_focus();
     ui.painter().rect(
         rect,
-        Rounding::same(10.0),
-        if focused { Color32::from_rgb(24, 29, 41) } else { pal().card },
+        shape(10.0, 19.0),
+        if focused && mo() {
+            pal().card_hover
+        } else if focused {
+            Color32::from_rgb(24, 29, 41)
+        } else {
+            pal().card
+        },
         Stroke::new(1.0_f32, if focused { pal().accent } else if resp.hovered() { pal().border_hi } else { pal().border }),
     );
     paint_icon(
@@ -768,7 +939,7 @@ fn primary_button(ui: &mut egui::Ui, label: &str, icon: &str, enabled: bool) -> 
     let hot = resp.hovered() && enabled;
     ui.painter().rect_filled(
         rect,
-        Rounding::same(11.0),
+        shape(11.0, 22.0),
         if !enabled {
             Color32::from_rgb(55, 50, 80)
         } else if hot {
@@ -806,7 +977,7 @@ fn secondary_button(ui: &mut egui::Ui, label: &str, icon: &str) -> bool {
     let hot = resp.hovered();
     ui.painter().rect(
         rect,
-        Rounding::same(10.0),
+        shape(10.0, 19.0),
         if hot { pal().card_hover } else { pal().card },
         Stroke::new(1.0_f32, if hot { pal().border_hi } else { pal().border }),
     );
@@ -833,18 +1004,18 @@ fn theme(ctx: &egui::Context) {
     v.panel_fill = pal().bg;
     v.window_fill = pal().panel;
     v.window_stroke = Stroke::new(1.0_f32, pal().border);
-    v.window_rounding = Rounding::same(14.0);
-    v.menu_rounding = Rounding::same(12.0);
+    v.window_rounding = shape(14.0, 28.0);
+    v.menu_rounding = shape(12.0, 18.0);
     v.extreme_bg_color = Color32::from_rgb(8, 10, 15);
     v.faint_bg_color = pal().card;
     v.selection.bg_fill = pal().accent_soft;
     v.selection.stroke = Stroke::new(1.0_f32, pal().accent);
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, pal().border);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, pal().text);
-    v.widgets.inactive.rounding = Rounding::same(9.0);
-    v.widgets.hovered.rounding = Rounding::same(9.0);
-    v.widgets.active.rounding = Rounding::same(9.0);
-    v.widgets.open.rounding = Rounding::same(9.0);
+    v.widgets.inactive.rounding = shape(9.0, 16.0);
+    v.widgets.hovered.rounding = shape(9.0, 16.0);
+    v.widgets.active.rounding = shape(9.0, 16.0);
+    v.widgets.open.rounding = shape(9.0, 16.0);
     v.widgets.inactive.weak_bg_fill = pal().card;
     v.widgets.inactive.bg_fill = pal().card;
     v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, pal().border);
@@ -856,7 +1027,23 @@ fn theme(ctx: &egui::Context) {
     v.widgets.active.weak_bg_fill = pal().accent_soft;
     v.widgets.active.bg_fill = pal().accent_soft;
     v.widgets.active.bg_stroke = Stroke::new(1.0_f32, pal().accent);
+    if mo() {
+        v.extreme_bg_color = pal().card;
+    }
     ctx.set_visuals(v);
+    let mut fonts = egui::FontDefinitions::default();
+    if mo() {
+        fonts.font_data.insert(
+            "outfit".to_owned(),
+            egui::FontData::from_static(include_bytes!("../../assets/Outfit-Regular.ttf")),
+        );
+        fonts
+            .families
+            .entry(FontFamily::Proportional)
+            .or_default()
+            .insert(0, "outfit".to_owned());
+    }
+    ctx.set_fonts(fonts);
     ctx.style_mut(|s| {
         s.spacing.item_spacing = vec2(10.0, 8.0);
         s.spacing.button_padding = vec2(12.0, 7.0);
@@ -882,7 +1069,7 @@ fn theme(ctx: &egui::Context) {
 fn card_frame() -> egui::Frame {
     egui::Frame::none()
         .fill(pal().card)
-        .rounding(Rounding::same(14.0))
+        .rounding(shape(14.0, 28.0))
         .stroke(Stroke::new(1.0_f32, pal().border))
         .inner_margin(egui::Margin::same(18.0))
 }
@@ -895,7 +1082,7 @@ fn section_label(ui: &mut egui::Ui, text: &str) {
 fn chip(ui: &mut egui::Ui, text: &str, col: Color32) {
     egui::Frame::none()
         .fill(pal().card)
-        .rounding(Rounding::same(6.0))
+        .rounding(shape(6.0, 12.0))
         .stroke(Stroke::new(1.0_f32, pal().border))
         .inner_margin(egui::Margin::symmetric(8.0, 3.0))
         .show(ui, |ui| {
@@ -935,7 +1122,17 @@ fn logo_mark(p: &egui::Painter, rect: Rect) {
     let w = rect.width();
     let radius = w * 0.28;
     let at = |x: f32, y: f32| pos2(rect.left() + w * x, rect.top() + rect.height() * y);
-    p.rect_filled(rect, Rounding::same(radius), pal().accent);
+    let (left, right) = if mo() {
+        (w * 0.5, w * 0.18)
+    } else {
+        (radius, radius)
+    };
+    let corners = if mo() {
+        drop_corner(left, right)
+    } else {
+        Rounding::same(radius)
+    };
+    p.rect_filled(rect, corners, pal().accent);
     p.circle_filled(at(0.73, 0.30), w * 0.08, rgb(255, 225, 168));
     p.add(egui::Shape::convex_polygon(
         vec![at(0.14, 0.73), at(0.39, 0.36), at(0.62, 0.73)],
@@ -953,7 +1150,11 @@ fn logo_mark(p: &egui::Painter, rect: Rect) {
     for i in 0..steps {
         let x = (i as f32 + 0.5) * dx;
         let top = rect.top() + rect.height() * (0.70 + 0.045 * (x / w * 8.8 + 0.6).sin());
-        let edge = x.min(w - x);
+        let (edge, radius) = if x < w * 0.5 {
+            (x, left)
+        } else {
+            (w - x, right)
+        };
         let drop = if edge < radius {
             radius - (radius * radius - (radius - edge) * (radius - edge)).max(0.0).sqrt()
         } else {
@@ -1446,22 +1647,34 @@ fn round_btn(
 ) -> bool {
     let resp = ui.interact(rect, id, Sense::click());
     let hot = resp.hovered() && enabled;
-    let r = rect.width() * 0.5;
+    let r = rect.height() * 0.5;
+    let corners = if !mo() {
+        Rounding::same(r)
+    } else {
+        match kind {
+            "prev" => joined(r, 8.0, true, false),
+            "next" => joined(r, 8.0, false, true),
+            _ => Rounding::same(16.0),
+        }
+    };
     if primary {
-        ui.painter().circle_filled(
-            rect.center(),
-            r,
+        ui.painter().rect_filled(
+            rect,
+            corners,
             if hot {
                 pal().accent_hover
             } else if enabled {
                 pal().accent
+            } else if mo() {
+                pal().card_hover
             } else {
                 Color32::from_rgb(55, 50, 80)
             },
         );
     } else if hot {
-        ui.painter()
-            .circle_filled(rect.center(), r, pal().card_hover);
+        ui.painter().rect_filled(rect, corners, pal().border_hi);
+    } else if mo() && matches!(kind, "prev" | "next") {
+        ui.painter().rect_filled(rect, corners, pal().card_hover);
     }
     let fg = if !enabled {
         pal().dim
@@ -1472,7 +1685,7 @@ fn round_btn(
     } else {
         pal().dim
     };
-    paint_icon(ui.painter(), kind, rect.center(), rect.width() * 0.44, fg);
+    paint_icon(ui.painter(), kind, rect.center(), rect.height() * 0.44, fg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
         && enabled
@@ -1480,6 +1693,7 @@ fn round_btn(
 
 // SECCION: APP
 struct Gui {
+    colors_stamp: Option<std::time::SystemTime>,
     cfg: config::Config,
     outs: Vec<String>,
     compositor: String,
@@ -1541,6 +1755,7 @@ impl Gui {
             outs.push(cfg.output.clone());
         }
         let mut app = Self {
+            colors_stamp: None,
             cfg,
             outs,
             compositor,
@@ -2222,6 +2437,22 @@ impl Gui {
     }
 
     // SECCION: PUMP TECLAS
+    fn sync_accent(&mut self, ctx: &egui::Context) {
+        if !mo() {
+            return;
+        }
+        let path = self.cfg.colors_path();
+        let stamp = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        if stamp == self.colors_stamp {
+            return;
+        }
+        self.colors_stamp = stamp;
+        if matugen_accent(&path).map_or(false, set_mo_accent) {
+            theme(ctx);
+            ctx.request_repaint();
+        }
+    }
+
     fn pump(&mut self, ctx: &egui::Context, active: bool) {
         let mut budget = 12usize;
         while budget > 0 {
@@ -2574,8 +2805,10 @@ impl Gui {
                     full_w[1] += 6.0 + badge_w;
                 }
                 let icon_w = [44.0_f32; 3];
-                let pad = 4.0;
-                let span = |w: &[f32; 3]| w.iter().sum::<f32>() + pad * 2.0;
+                let pad = if mo() { 0.0 } else { 4.0 };
+                let gap = if mo() { 3.0 } else { 0.0 };
+                let seg_h = if mo() { 40.0 } else { 32.0 };
+                let span = |w: &[f32; 3]| w.iter().sum::<f32>() + pad * 2.0 + gap * 2.0;
                 let mid = rect.center().x;
                 let room = |s: f32| mid - s / 2.0 >= lead + 24.0 && mid + s / 2.0 <= tail - 24.0;
                 let full = room(span(&full_w));
@@ -2583,17 +2816,19 @@ impl Gui {
                 let total = span(&segw);
                 let px = if room(total) { mid - total / 2.0 } else { lead + 24.0 };
                 let pill = Rect::from_min_size(pos2(px, cy - 20.0), vec2(total, 40.0));
-                ui.painter().rect(
-                    pill,
-                    Rounding::same(20.0),
-                    pal().panel,
-                    Stroke::new(1.0_f32, pal().border),
-                );
+                if !mo() {
+                    ui.painter().rect(
+                        pill,
+                        Rounding::same(20.0),
+                        pal().panel,
+                        Stroke::new(1.0_f32, pal().border),
+                    );
+                }
                 let mut segs = [Rect::NOTHING; 3];
                 let mut x = pill.left() + pad;
                 for i in 0..3 {
-                    segs[i] = Rect::from_min_size(pos2(x, pill.top() + pad), vec2(segw[i], 32.0));
-                    x += segw[i];
+                    segs[i] = Rect::from_min_size(pos2(x, pill.top() + pad), vec2(segw[i], seg_h));
+                    x += segw[i] + gap;
                 }
 
                 // BLOQUE: INDICADOR
@@ -2604,7 +2839,7 @@ impl Gui {
                 let ox = ctx.animate_value_with_time(mem.with("x"), segs[target].left() - pill.left(), 0.22);
                 let ow = ctx.animate_value_with_time(mem.with("w"), segs[target].width(), 0.22);
                 let on = ctx.animate_bool_with_time(mem.with("on"), current.is_some(), 0.18);
-                if on > 0.0 {
+                if on > 0.0 && !mo() {
                     let ind = Rect::from_min_size(pos2(pill.left() + ox, pill.top() + pad), vec2(ow, 32.0));
                     ui.painter().rect(
                         ind,
@@ -2620,8 +2855,23 @@ impl Gui {
                     let resp = ui.interact(r, ui.id().with(("nav-seg", i)), Sense::click());
                     let sel = current == Some(i);
                     let hot = resp.hovered();
-                    let col = if sel || hot { pal().text } else { pal().dim };
-                    let icol = if sel { pal().accent_hover } else { col };
+                    if mo() {
+                        let (fill, round) = if sel {
+                            (pal().accent, Rounding::same(seg_h * 0.5))
+                        } else {
+                            let fill = if hot { pal().border_hi } else { pal().card_hover };
+                            (fill, joined(seg_h * 0.5, 8.0, i == 0, i == 2))
+                        };
+                        ui.painter().rect_filled(r, round, fill);
+                    }
+                    let col = if sel && mo() {
+                        on_accent()
+                    } else if sel || hot || mo() {
+                        pal().text
+                    } else {
+                        pal().dim
+                    };
+                    let icol = if sel && !mo() { pal().accent_hover } else { col };
                     let icon = match i {
                         0 => "library",
                         1 if sel => "heart-fill",
@@ -2644,21 +2894,33 @@ impl Gui {
                             ui.painter().rect_filled(
                                 br,
                                 Rounding::same(9.0),
-                                if sel { pal().accent } else { pal().card_hover },
+                                if sel && mo() {
+                                    pal().bg
+                                } else if sel {
+                                    pal().accent
+                                } else if mo() {
+                                    pal().border_hi
+                                } else {
+                                    pal().card_hover
+                                },
                             );
                             ui.painter().text(
                                 br.center(),
                                 Align2::CENTER_CENTER,
                                 b,
                                 pf(10.0),
-                                if sel { pal().bg } else { pal().text },
+                                if sel && !mo() { pal().bg } else { pal().text },
                             );
                         }
                     } else {
                         paint_icon(ui.painter(), icon, r.center(), 16.0, icol);
                         if i == 1 && badge.is_some() {
                             ui.painter()
-                                .circle_filled(r.center() + vec2(9.0, -8.0), 3.5, pal().accent);
+                                .circle_filled(
+                                    r.center() + vec2(9.0, -8.0),
+                                    3.5,
+                                    if sel && mo() { on_accent() } else { pal().accent },
+                                );
                         }
                     }
                     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -2755,10 +3017,16 @@ impl Gui {
         let mut stop = false;
         let mut vol_changed = false;
         egui::TopBottomPanel::bottom("now")
-            .exact_height(76.0)
-            .frame(egui::Frame::none().fill(pal().panel))
+            .exact_height(if mo() { 92.0 } else { 76.0 })
+            .show_separator_line(!mo())
+            .frame(egui::Frame::none().fill(if mo() { pal().bg } else { pal().panel }))
             .show(ctx, |ui| {
-                let rect = ui.max_rect();
+                let mut rect = ui.max_rect();
+                if mo() {
+                    rect = rect.shrink2(vec2(12.0, 6.0));
+                    ui.painter()
+                        .rect_filled(rect, Rounding::same(28.0), pal().panel);
+                }
                 let cy = rect.center().y;
                 ui.painter().line_segment(
                     [rect.left_top(), rect.right_top()],
@@ -2775,24 +3043,24 @@ impl Gui {
                 match tex {
                     Some(t) => {
                         egui::Image::new(t)
-                            .rounding(Rounding::same(10.0))
+                            .rounding(shape(10.0, 18.0))
                             .paint_at(ui, thumb);
                     }
                     None => {
                         ui.painter()
-                            .rect_filled(thumb, Rounding::same(10.0), pal().card_hover);
+                            .rect_filled(thumb, shape(10.0, 18.0), pal().card_hover);
                         paint_icon(ui.painter(), "image", thumb.center(), 22.0, pal().dim);
                     }
                 }
                 ui.painter().rect_stroke(
                     thumb,
-                    Rounding::same(10.0),
+                    shape(10.0, 18.0),
                     Stroke::new(1.0_f32, pal().border),
                 );
 
                 let centre = pos2(rect.center().x, cy);
                 let title_left = thumb.right() + 14.0;
-                let title_right = centre.x - 104.0;
+                let title_right = centre.x - if mo() { 124.0 } else { 104.0 };
                 if title_right > title_left + 80.0 {
                     let cur = self.status.current.clone();
                     let title = if cur.is_empty() {
@@ -2838,13 +3106,16 @@ impl Gui {
                     );
                 }
 
-                let pause_r = Rect::from_center_size(centre, vec2(44.0, 44.0));
-                let prev_r =
-                    Rect::from_center_size(centre + vec2(-54.0, 0.0), vec2(34.0, 34.0));
-                let next_r =
-                    Rect::from_center_size(centre + vec2(54.0, 0.0), vec2(34.0, 34.0));
+                let (pause_size, side_size, side_x, stop_x) = if mo() {
+                    (vec2(72.0, 48.0), vec2(48.0, 48.0), 64.0, 118.0)
+                } else {
+                    (vec2(44.0, 44.0), vec2(34.0, 34.0), 54.0, 102.0)
+                };
+                let pause_r = Rect::from_center_size(centre, pause_size);
+                let prev_r = Rect::from_center_size(centre + vec2(-side_x, 0.0), side_size);
+                let next_r = Rect::from_center_size(centre + vec2(side_x, 0.0), side_size);
                 let stop_r =
-                    Rect::from_center_size(centre + vec2(102.0, 0.0), vec2(28.0, 28.0));
+                    Rect::from_center_size(centre + vec2(stop_x, 0.0), vec2(28.0, 28.0));
                 if round_btn(ui, prev_r, ui.id().with("transport-prev"), "prev", false, true) {
                     prev = true;
                 }
@@ -2883,7 +3154,7 @@ impl Gui {
                     ui.painter().rect(
                         ram,
                         Rounding::same(14.0),
-                        pal().card,
+                        if mo() { pal().card_hover } else { pal().card },
                         Stroke::new(1.0_f32, pal().border),
                     );
                     let col = if self.status.over {
@@ -2940,19 +3211,24 @@ impl Gui {
                             }
                         }
                     }
-                    ui.painter()
-                        .rect_filled(track, Rounding::same(2.0), pal().card_hover);
-                    let fill_w = track.width() * (self.cfg.volume as f32 / 100.0);
-                    ui.painter().rect_filled(
-                        Rect::from_min_size(track.min, vec2(fill_w, track.height())),
-                        Rounding::same(2.0),
-                        if self.cfg.mute { pal().dim } else { pal().accent },
-                    );
-                    ui.painter().circle_filled(
-                        pos2(track.left() + fill_w, cy),
-                        5.0,
-                        if self.cfg.mute { pal().dim } else { pal().accent_hover },
-                    );
+                    if mo() {
+                        let fill = if self.cfg.mute { pal().dim } else { pal().accent };
+                        split_track(ui.painter(), track, self.cfg.volume as f32 / 100.0, fill);
+                    } else {
+                        ui.painter()
+                            .rect_filled(track, Rounding::same(2.0), pal().card_hover);
+                        let fill_w = track.width() * (self.cfg.volume as f32 / 100.0);
+                        ui.painter().rect_filled(
+                            Rect::from_min_size(track.min, vec2(fill_w, track.height())),
+                            Rounding::same(2.0),
+                            if self.cfg.mute { pal().dim } else { pal().accent },
+                        );
+                        ui.painter().circle_filled(
+                            pos2(track.left() + fill_w, cy),
+                            5.0,
+                            if self.cfg.mute { pal().dim } else { pal().accent_hover },
+                        );
+                    }
                 }
             });
         if prev {
@@ -3110,7 +3386,7 @@ impl Gui {
                 );
             }
         }
-        scrim(ui.painter(), rect, 18.0, h * 0.62, 20);
+        scrim(ui.painter(), rect, round, h * 0.62, 20);
         ui.painter().rect_stroke(
             rect,
             round,
@@ -3169,16 +3445,19 @@ impl Gui {
         let en = self.cfg.language == "en";
         let (rect, resp) = ui.allocate_exact_size(vec2(w, h), Sense::click());
         let hot = resp.hovered();
-        ui.painter().rect(
-            rect,
-            Rounding::same(18.0),
-            if hot {
-                pal().card_hover
-            } else {
-                Color32::TRANSPARENT
-            },
-            Stroke::new(1.0_f32, if hot { pal().accent } else { pal().border_hi }),
-        );
+        let fill = if hot {
+            pal().card_hover
+        } else if mo() {
+            pal().card
+        } else {
+            Color32::TRANSPARENT
+        };
+        let edge = if mo() {
+            Stroke::NONE
+        } else {
+            Stroke::new(1.0_f32, if hot { pal().accent } else { pal().border_hi })
+        };
+        ui.painter().rect(rect, shape(18.0, 28.0), fill, edge);
         let col = if hot { pal().accent } else { pal().dim };
         paint_icon(
             ui.painter(),
@@ -3225,7 +3504,11 @@ impl Gui {
 
         let bh = if avail0 < 520.0 { 124.0 } else { 172.0 };
         let (brect, _) = ui.allocate_exact_size(vec2(ui.available_width(), bh), Sense::hover());
-        let round = Rounding::same(20.0);
+        let round = if mo() {
+            drop_corner(28.0, 8.0)
+        } else {
+            Rounding::same(20.0)
+        };
         let sample = self
             .entries
             .first()
@@ -3250,7 +3533,7 @@ impl Gui {
                 ui.painter().rect_filled(brect, round, pal().card);
             }
         }
-        scrim(ui.painter(), brect, 20.0, bh, 26);
+        scrim(ui.painter(), brect, round, bh, 26);
         ui.painter()
             .rect_stroke(brect, round, Stroke::new(1.0_f32, pal().border));
 
@@ -3378,8 +3661,11 @@ impl Gui {
         let lbl_all = tr!(en, "Todos", "All");
         let lbl_images = tr!(en, "Imágenes", "Images");
         ui.horizontal_wrapped(|ui| {
+            if mo() {
+                ui.spacing_mut().item_spacing.x = 3.0;
+            }
             let none_active = self.cat.is_none() && self.kind == 0;
-            if filter_chip(ui, lbl_all, none_active, None) {
+            if filter_chip(ui, lbl_all, none_active, None, (true, false)) {
                 self.cat = None;
                 self.kind = 0;
             }
@@ -3389,16 +3675,18 @@ impl Gui {
                         continue;
                     }
                     let on = self.cat.as_deref() == Some(f.path.as_str());
-                    if filter_chip(ui, &trim_chars(&f.name, 18), on, None) {
+                    if filter_chip(ui, &trim_chars(&f.name, 18), on, None, (false, false)) {
                         self.cat = if on { None } else { Some(f.path.clone()) };
                     }
                 }
             }
-            ui.add_space(6.0);
-            if filter_chip(ui, "Live", self.kind == 1, Some(pal().accent)) {
+            if !mo() {
+                ui.add_space(6.0);
+            }
+            if filter_chip(ui, "Live", self.kind == 1, Some(pal().accent), (false, false)) {
                 self.kind = if self.kind == 1 { 0 } else { 1 };
             }
-            if filter_chip(ui, lbl_images, self.kind == 2, None) {
+            if filter_chip(ui, lbl_images, self.kind == 2, None, (false, true)) {
                 self.kind = if self.kind == 2 { 0 } else { 2 };
             }
         });
@@ -3525,7 +3813,13 @@ impl Gui {
         let selected = self.selected.as_deref() == Some(e.path.as_str());
         let used = self.cfg.wallpapers.values().any(|p| p == &e.path);
         let fav = self.cfg.favorites.iter().any(|p| p == &e.path);
-        let round = Rounding::same(14.0);
+        let round = if !mo() {
+            Rounding::same(14.0)
+        } else if selected || used {
+            drop_corner(24.0, 6.0)
+        } else {
+            Rounding::same(18.0)
+        };
         let ir = Rect::from_min_size(rect.min, vec2(w, ih));
         let heart = Rect::from_center_size(
             pos2(ir.right() - 20.0, ir.top() + 20.0),
@@ -3537,6 +3831,12 @@ impl Gui {
             Sense::click(),
         );
         let hot = resp.hovered() || hresp.hovered();
+        if mo() && (selected || used) {
+            let fill = if selected { pal().accent_soft } else { pal().card_hover };
+            let tile = if selected { 28.0 } else { 24.0 };
+            ui.painter()
+                .rect_filled(rect.expand(5.0), drop_corner(tile, 8.0), fill);
+        }
         match self.textures.get(&e.path) {
             Some(t) => {
                 egui::Image::new(t)
@@ -3561,7 +3861,7 @@ impl Gui {
         }
         let stroke = if selected {
             Stroke::new(2.0_f32, pal().accent)
-        } else if used {
+        } else if used && !mo() {
             Stroke::new(1.5_f32, OK.gamma_multiply(0.7))
         } else if hot {
             Stroke::new(1.0_f32, pal().border_hi)
@@ -3613,8 +3913,8 @@ impl Gui {
                 Rounding {
                     nw: 0.0,
                     ne: 0.0,
-                    sw: 14.0,
-                    se: 14.0,
+                    sw: round.sw,
+                    se: round.se,
                 },
                 Color32::from_black_alpha(170),
             );
@@ -4042,7 +4342,7 @@ impl Gui {
                         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                         for (id, es, ing, _) in FONT_LEVELS {
                             let on = self.cfg.ui_font == id;
-                            if filter_chip(ui, tr!(en, es, ing), on, None) && !on {
+                            if filter_chip(ui, tr!(en, es, ing), on, None, (true, true)) && !on {
                                 new_font = Some(id.to_string());
                             }
                         }
@@ -4938,6 +5238,7 @@ impl eframe::App for Gui {
             self.start_thumbs(ctx);
         }
         self.pump(ctx, active);
+        self.sync_accent(ctx);
         self.keys(ctx);
         self.now_bar(ctx);
         self.top_nav(ctx);

@@ -1,7 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a99bff"/><stop offset="1" stop-color="#5a46e0"/></linearGradient></defs>
-<rect x="2" y="2" width="60" height="60" rx="17" fill="url(#g)"/>
-<circle cx="47" cy="19" r="5" fill="#ffe1a8"/>
-<path d="M9 47 25 23 37 41 44 31 56 47Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
-<path d="M2 44C14 38 22 50 34 45 46 40 52 48 62 43V45C62 55 54 62 45 62H19C9 62 2 55 2 45Z" fill="#2c1f8f" fill-opacity=".6"/>
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" data-vc-generated-classes="cls:4" viewBox="0 0 1024 1024">
+  <defs>
+    <style>
+      .cls-1{fill:url(#linear-gradient-1)}
+      .cls-2{fill:#ffe1a8}
+      .cls-3{fill:#ffffff;stroke:#ffffff;stroke-width:48;stroke-linejoin:round}
+      .cls-4{fill:#2c1f8f;fill-opacity:0.6}
+    </style>
+    <linearGradient id="linear-gradient-1" x1="32" y1="32" x2="992" y2="992" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a99bff"/>
+      <stop offset="1" stop-color="#5a46e0"/>
+    </linearGradient>
+  </defs>
+  <title>Artboard 1</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M304 32 L720 32 C870.221 32 992 153.779 992 304 L992 720 C992 870.221 870.221 992 720 992 L304 992 C153.779 992 32 870.221 32 720 L32 304 C32 153.779 153.779 32 304 32 Z" class="cls-1"/>
+    <circle cx="752" cy="304" r="80" class="cls-2"/>
+    <polygon points="144,752 400,368 592,656 704,496 896,752" class="cls-3"/>
+    <path d="M32 704 C224.009 608 352.015 800 544.025 720 C736.034 640 832.039 768 992.046 688 L992.046 720 C992.046 880 864.04 992 720.033 992 L304.013 992 C159.544 992 33.697 877.613 32 720 Z" class="cls-4"/>
+    <path d="M32 704 C224.009 608 352.015 800 544.025 720 C736.034 640 832.039 768 992.046 688 L992.046 720 C992.046 880 864.04 992 720.033 992 L304.013 992 C159.544 992 33.697 877.613 32 720 Z" class="cls-4"/>
+    <path d="M32 704 C224.009 608 352.015 800 544.025 720 C736.034 640 832.039 768 992.046 688 L992.046 720 C992.046 880 864.04 992 720.033 992 L304.013 992 C159.544 992 33.697 877.613 32 720 Z" class="cls-4"/>
+    <path d="M32 704 C224.009 608 352.015 800 544.025 720 C736.034 640 832.039 768 992.046 688 L992.046 720 C992.046 880 864.04 992 720.033 992 L304.013 992 C159.544 992 33.697 877.613 32 720 Z" class="cls-4"/>
+  </g>
 </svg>

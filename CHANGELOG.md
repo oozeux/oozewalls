@@ -1,5 +1,13 @@
 # Changelog
 
+## Sin publicar
+
+### Añadido: tema MaterialOoze
+
+- Nueva opción en Ajustes, Apariencia, con superficies tonales, grupos conectados, deslizadores partidos, esquinas en gota y fuente Outfit.
+- Es el tema por defecto en instalaciones nuevas.
+- El acento sigue la paleta de matugen (`colors.json`). Detalle en `docs/GUI.md`.
+
 ## 0.1.0 - 2026-12-07
 
 ### Cambiado: riel y estantería
