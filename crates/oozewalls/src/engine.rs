@@ -335,7 +335,7 @@ fn apply_video_inner(
     let sock = crate::ipc::socket_for(output);
     let direct = crate::live::pid_for(output).is_some() && crate::ipc::is_alive(&sock);
     let replacing = !direct && crate::live::pids().len() > 0;
-    let snap = if tr.enabled() && replacing {
+    let snap = if tr.enabled() && !tr.from_black && replacing {
         crate::live::snapshot_for(output)
     } else {
         None
@@ -388,6 +388,8 @@ fn apply_video_inner(
     let had_prev = !crate::layerbg::pids().is_empty() || !mpvpaper_pids().is_empty();
     let old_image = if !tr.enabled() {
         None
+    } else if tr.from_black {
+        Some(String::from(crate::layerbg::BLACK_BASE))
     } else if snap.is_some() {
         snap
     } else if had_prev {
@@ -658,7 +660,7 @@ pub fn apply_static(
     }
     if may_builtin {
         let _ = layer;
-        let snap = if tr.enabled() && !crate::live::pids().is_empty() {
+        let snap = if tr.enabled() && !tr.from_black && !crate::live::pids().is_empty() {
             crate::live::snapshot_for(output)
         } else {
             None

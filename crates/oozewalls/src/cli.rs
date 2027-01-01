@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 fn usage() -> String {
     let lines = [
         "oozewalls apply <archivo> [--output N] [--scaling fit|fill|stretch|slide] [--no-palette] [--transition K] [--transition-duration MS] [--no-transition]",
-        "oozewalls restore [--force] [--only live|static]",
+        "oozewalls restore [--force] [--only live|static] [--transition K] [--transition-duration MS] [--no-transition]",
         "oozewalls palette [--scheme S] [--index N] [--mode dark|light] [--image P] [--probe --json]",
         "oozewalls set <clave> <valor>   (static_backend scheme source_index palette_mode palette_auto transition transition_ms ram_budget_mb slide_zoom slide_direction slide_ms slide_easing slide_reverse slide_workspaces ...)",
         "oozewalls transitions [--json]",
@@ -139,6 +139,7 @@ fn cmd_apply(target: &str, output: &str, args: &[String]) -> i32 {
         animate: !has_flag(args, "--no-transition"),
         transition,
         transition_ms,
+        intro: false,
     };
     match crate::actions::apply_file_opts(target, output, &opts) {
         Ok(line) => {
@@ -404,9 +405,19 @@ fn cmd_matugen(args: &[String]) -> i32 {
 }
 
 fn cmd_restore(args: &[String]) -> i32 {
+    let animate = !has_flag(args, "--no-transition");
+    let intro = crate::actions::Opts {
+        scaling: None,
+        palette: false,
+        animate,
+        transition: flag_value(args, "--transition").map(|x| x.to_lowercase()),
+        transition_ms: flag_value(args, "--transition-duration").and_then(|v| v.parse().ok()),
+        intro: animate,
+    };
     match crate::actions::restore(
         has_flag(args, "--force"),
         flag_value(args, "--only").as_deref(),
+        &intro,
     ) {
         Ok(l) => {
             println!("{}", l);

@@ -17,6 +17,7 @@ pub struct Opts {
     pub animate: bool,
     pub transition: Option<String>,
     pub transition_ms: Option<u32>,
+    pub intro: bool,
 }
 
 impl Opts {
@@ -27,6 +28,7 @@ impl Opts {
             animate,
             transition: None,
             transition_ms: None,
+            intro: false,
         }
     }
 }
@@ -85,12 +87,13 @@ pub fn apply_file_opts(target: &str, output: &str, opts: &Opts) -> Result<String
     let scaling = cfg.scaling_for(output);
     let path_str = full.to_string_lossy().to_string();
     let is_video = crate::scan::is_video_path(&full);
-    let tr = if opts.animate {
+    let mut tr = if opts.animate {
         crate::transition::Transition::from_config(&cfg)
             .with_overrides(opts.transition.as_deref(), opts.transition_ms)
     } else {
         crate::transition::Transition::none()
     };
+    tr.from_black = opts.intro;
     let detail = if is_video {
         let pid = crate::engine::apply_video(
             output, &path_str, &scaling, cfg.mute, cfg.volume, &cfg.hwdec, &cfg.layer, &tr,
@@ -128,13 +131,25 @@ pub fn apply_file_opts(target: &str, output: &str, opts: &Opts) -> Result<String
 
 /// Reaplica lo guardado en config.json (arranque de sesion). Reintenta
 /// mientras el compositor termina de levantar.
-pub fn restore(force: bool, only: Option<&str>) -> Result<String, String> {
+fn restore_lock(kind: &str) -> Option<std::fs::File> {
+    use std::os::fd::AsRawFd;
+    let dir = crate::ipc::socket_dir();
+    let file = std::fs::File::create(dir.join(format!("restore_{}.lock", kind))).ok()?;
+    unsafe {
+        libc::flock(file.as_raw_fd(), libc::LOCK_EX);
+    }
+    Some(file)
+}
+
+pub fn restore(force: bool, only: Option<&str>, intro: &Opts) -> Result<String, String> {
     let want_video = match only {
         Some("live") => Some(true),
         Some("static") => Some(false),
         Some(other) => return Err(format!("--only invalido: {} (live|static)", other)),
         None => None,
     };
+    let _live_lock = (want_video != Some(false)).then(|| restore_lock("live"));
+    let _static_lock = (want_video != Some(true)).then(|| restore_lock("static"));
     let cfg = crate::config::Config::load();
     if cfg.wallpapers.is_empty() {
         return Err(String::from("nada que restaurar"));
@@ -165,11 +180,7 @@ pub fn restore(force: bool, only: Option<&str>) -> Result<String, String> {
         }
         let mut last = String::new();
         for _ in 0..20 {
-            match apply_file_opts(
-                path,
-                out,
-                &Opts::plain(false, false),
-            ) {
+            match apply_file_opts(path, out, intro) {
                 Ok(_) => {
                     done += 1;
                     last.clear();
@@ -184,6 +195,11 @@ pub fn restore(force: bool, only: Option<&str>) -> Result<String, String> {
         if !last.is_empty() {
             return Err(last);
         }
+    }
+    let tr = crate::transition::Transition::from_config(&cfg)
+        .with_overrides(intro.transition.as_deref(), intro.transition_ms);
+    if done > 0 && intro.animate && tr.enabled() {
+        std::thread::sleep(std::time::Duration::from_millis(u64::from(tr.ms) + 250));
     }
     Ok(format!("restaurado {}", done))
 }

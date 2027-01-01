@@ -121,6 +121,7 @@ fn concrete_kinds(allow_custom: bool) -> Vec<&'static str> {
 pub struct Transition {
     pub kind: String,
     pub ms: u32,
+    pub from_black: bool,
 }
 
 impl Transition {
@@ -128,6 +129,7 @@ impl Transition {
         Self {
             kind: String::from("none"),
             ms: DEFAULT_MS,
+            from_black: false,
         }
     }
 
@@ -135,6 +137,7 @@ impl Transition {
         Self {
             kind: cfg.transition.clone(),
             ms: clamp_ms(cfg.transition_ms),
+            from_black: false,
         }
     }
 
@@ -174,6 +177,7 @@ impl Transition {
         Self {
             kind: pool[seed % pool.len()].to_string(),
             ms: self.ms,
+            from_black: self.from_black,
         }
     }
 
@@ -1094,12 +1098,14 @@ mod tests {
     #[test]
     fn custom_kinds_route_to_builtin_layer() {
         let t = Transition {
+            from_black: false,
             kind: String::from("slime"),
             ms: 600,
         };
         assert!(t.needs_builtin());
         assert!(!Transition::none().needs_builtin());
         let r = Transition {
+            from_black: false,
             kind: String::from("random"),
             ms: 600,
         };
@@ -1156,6 +1162,7 @@ mod tests {
     #[test]
     fn random_resolves_to_concrete() {
         let t = Transition {
+            from_black: false,
             kind: String::from("random"),
             ms: 500,
         };
@@ -1166,6 +1173,7 @@ mod tests {
     #[test]
     fn awww_mapping() {
         let t = Transition {
+            from_black: false,
             kind: String::from("wipe-up"),
             ms: 800,
         };

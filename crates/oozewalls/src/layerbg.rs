@@ -218,6 +218,8 @@ pub fn spawn_from(
         || !crate::live::pids().is_empty();
     let old_image = if !tr.enabled() {
         None
+    } else if tr.from_black {
+        Some(String::from(BLACK_BASE))
     } else if snapshot.is_some() {
         snapshot
     } else if had_prev {
@@ -658,7 +660,12 @@ fn drawn_targets(state: &State) -> Vec<usize> {
         .collect()
 }
 
+pub const BLACK_BASE: &str = ":black";
+
 pub fn compose_base(file: &str, scaling: &str, pw: u32, ph: u32) -> Result<Vec<u8>, String> {
+    if file == BLACK_BASE {
+        return Ok(black_base(pw, ph));
+    }
     let rgb = decode_scaled(file, scaling, pw, ph)?;
     let mut base = vec![0u8; pw as usize * ph as usize * 4];
     blit_bgrx(&mut base, &rgb, pw as usize, ph as usize);
